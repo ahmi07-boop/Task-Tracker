@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Task Tracker</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f4f4f9;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+    }
+    .container {
+      background: #fff;
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+      width: 500px;
+    }
+    h1 {
+      text-align: center;
+      margin-bottom: 10px;
+    }
+    #taskCounter {
+      text-align: center;
+      margin-bottom: 10px;
+      font-weight: bold;
+      color: #333;
+    }
+    #controls {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 15px;
+    }
+    #filterSelect, #sortSelect, #searchInput {
+      padding: 6px;
+      border-radius: 8px;
+      border: 1px solid #ccc;
+      font-size: 14px;
+      flex: 1;
+    }
+    form {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 15px;
+    }
+    input[type="text"], input[type="date"], select {
+      padding: 8px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+    button {
+      padding: 10px 15px;
+      background: #007bff;
+      border: none;
+      border-radius: 8px;
+      color: #fff;
+      cursor: pointer;
+    }
+    button:hover { background: #0056b3; }
+    .clear-btn {
+      width: 100%;
+      margin-top: 10px;
+      background: #dc3545;
+    }
+    .clear-btn:hover { background: #a71d2a; }
+    ul { list-style: none; padding: 0; }
+    li {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 10px;
+      margin-bottom: 8px;
+      background: #f9f9f9;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    li.completed span { text-decoration: line-through; color: gray; }
+    .task-info { display: flex; flex-direction: column; flex: 1; }
+    .task-meta { font-size: 12px; color: #666; }
+    .priority-high { color: red; font-weight: bold; }
+    .priority-medium { color: orange; }
+    .priority-low { color: green; }
+    .due-today { color: orange; font-weight: bold; }
+    .overdue { color: red; font-weight: bold; }
+    .delete-btn {
+      background: none;
+      border: none;
+      color: red;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    .delete-btn:hover { color: darkred; }
+    .edit-input {
+      flex: 1;
+      padding: 5px;
+      border: 1px solid #aaa;
+      border-radius: 5px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Task Tracker</h1>
+    <div id="taskCounter">0 Pending | 0 Completed</div>
+
+    <!-- Controls -->
+    <div id="controls">
+      <select id="filterSelect">
+        <option value="all">All</option>
+        <option value="pending">Pending</option>
+        <option value="completed">Completed</option>
+      </select>
+      <select id="sortSelect">
+        <option value="default">Sort By</option>
+        <option value="dueDate">Due Date</option>
+        <option value="priority">Priority</option>
+      </select>
+      <input type="text" id="searchInput" placeholder="Search tasks...">
+    </div>
+
+    <!-- Add Task -->
+    <form id="taskForm">
+      <input type="text" id="taskInput" placeholder="Enter a new task..." />
+      <input type="date" id="dueDate" />
+      <select id="priority">
+        <option value="low">Low Priority</option>
+        <option value="medium">Medium Priority</option>
+        <option value="high">High Priority</option>
+      </select>
+      <button type="submit">Add Task</button>
+    </form>
+
+    <ul id="taskList"></ul>
+    <button id="clearAll" class="clear-btn">Clear All Tasks</button>
+  </div>
+
+  <script>
+    const form = document.getElementById("taskForm");
+    const taskInput = document.getElementById("taskInput");
+    const dueDateInput = document.getElementById("dueDate");
+    const priorityInput = document.getElementById("priority");
+    const taskList = document.getElementById("taskList");
+    const clearAllBtn = document.getElementById("clearAll");
+    const taskCounter = document.getElementById("taskCounter");
+    const filterSelect = document.getElementById("filterSelect");
+    const sortSelect = document.getElementById("sortSelect");
+    const searchInput = document.getElementById("searchInput");
+
+    let tasks = JSON.parse(localStorage.getItem("tasks")) || [];
+    let currentFilter = "all";
+    let searchQuery = "";
+    let currentSort = "default";
+
+    // --- ADD, TOGGLE, DELETE, EDIT ---
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const text = taskInput.value.trim();
+      const dueDate = dueDateInput.value;
+      const priority = priorityInput.value;
+
+      if (!text) return;
+
+      tasks.push({ 
+        id: Date.now(), 
+        text, 
+        completed: false, 
+        dueDate, 
+        priority 
+      });
+
+      taskInput.value = "";
+      dueDateInput.value = "";
+      priorityInput.value = "low";
+
+      saveAndRender();
+    });
+
+    function toggleTask(id) {
+      tasks = tasks.map(t => t.id === id ? { ...t, completed: !t.completed } : t);
+      saveAndRender();
+    }
+
+    function deleteTask(id) {
+      tasks = tasks.filter(t => t.id !== id);
+      saveAndRender();
+    }
+
+    function editTask(id, newText) {
+      tasks = tasks.map(t => t.id === id ? { ...t, text: newText } : t);
+      saveAndRender();
+    }
+
+    function clearAllTasks() {
+      if (confirm("Are you sure you want to clear all tasks?")) {
+        tasks = [];
+        saveAndRender();
+      }
+    }
+
+    // --- SAVE & RENDER ---
+    function saveAndRender() {
+      localStorage.setItem("tasks", JSON.stringify(tasks));
+      renderTasks();
+      updateCounter();
+    }
+
+    function renderTasks() {
+      taskList.innerHTML = "";
+      let filteredTasks = tasks;
+
+      if (currentFilter === "pending") {
+        filteredTasks = filteredTasks.filter(t => !t.completed);
+      } else if (currentFilter === "completed") {
+        filteredTasks = filteredTasks.filter(t => t.completed);
+      }
+
+      if (searchQuery) {
+        filteredTasks = filteredTasks.filter(t => t.text.toLowerCase().includes(searchQuery.toLowerCase()));
+      }
+
+      if (currentSort === "dueDate") {
+        filteredTasks.sort((a, b) => {
+          if (!a.dueDate) return 1;
+          if (!b.dueDate) return -1;
+          return new Date(a.dueDate) - new Date(b.dueDate);
+        });
+      } else if (currentSort === "priority") {
+        const priorityOrder = { high: 1, medium: 2, low: 3 };
+        filteredTasks.sort((a, b) => priorityOrder[a.priority] - priorityOrder[b.priority]);
+      }
+
+      const ordered = [...filteredTasks.filter(t => !t.completed), ...filteredTasks.filter(t => t.completed)];
+
+      ordered.forEach(task => {
+        const li = document.createElement("li");
+        li.className = task.completed ? "completed" : "";
+
+        const taskInfo = document.createElement("div");
+        taskInfo.className = "task-info";
+
+        const span = document.createElement("span");
+        span.textContent = task.text;
+        span.addEventListener("click", () => toggleTask(task.id));
+
+        // Inline edit
+        span.addEventListener("dblclick", () => {
+          const input = document.createElement("input");
+          input.type = "text";
+          input.value = task.text;
+          input.className = "edit-input";
+          taskInfo.replaceChild(input, span);
+          input.focus();
+
+          input.addEventListener("blur", () => {
+            const newText = input.value.trim();
+            if (newText) {
+              editTask(task.id, newText);
+            } else {
+              renderTasks();
+            }
+          });
+
+          input.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") input.blur();
+          });
+        });
+
+        const meta = document.createElement("div");
+        meta.className = "task-meta";
+
+        if (task.dueDate) {
+          const today = new Date().toISOString().split("T")[0];
+          const due = document.createElement("span");
+          due.textContent = `Due: ${task.dueDate}`;
+
+          if (!task.completed) {
+            if (task.dueDate === today) due.classList.add("due-today");
+            else if (task.dueDate < today) due.classList.add("overdue");
+          }
+          meta.appendChild(due);
+        }
+
+        const pri = document.createElement("span");
+        pri.textContent = ` | Priority: ${task.priority}`;
+        pri.classList.add(`priority-${task.priority}`);
+        meta.appendChild(pri);
+
+        taskInfo.appendChild(span);
+        taskInfo.appendChild(meta);
+
+        const delBtn = document.createElement("button");
+        delBtn.textContent = "✕";
+        delBtn.className = "delete-btn";
+        delBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          deleteTask(task.id);
+        });
+
+        li.appendChild(taskInfo);
+        li.appendChild(delBtn);
+        taskList.appendChild(li);
+      });
+    }
+
+    function updateCounter() {
+      const pending = tasks.filter(t => !t.completed).length;
+      const completed = tasks.filter(t => t.completed).length;
+      taskCounter.textContent = `${pending} Pending | ${completed} Completed`;
+    }
+
+    // --- REMINDERS ---
+    function notifyUser(message) {
+      console.log("Reminder:", message);
+
+      if ("Notification" in window && Notification.permission === "granted") {
+        new Notification("Task Reminder", { body: message });
+      }
+    }
+
+    function checkReminders() {
+      const today = new Date().toISOString().split("T")[0];
+      tasks.forEach(task => {
+        if (!task.completed && task.dueDate) {
+          if (task.dueDate === today) {
+            notifyUser(`Task "${task.text}" is due today!`);
+          } else if (task.dueDate < today) {
+            notifyUser(`Task "${task.text}" is overdue!`);
+          }
+        }
+      });
+    }
+
+    // Request notification permission
+    if ("Notification" in window && Notification.permission !== "granted") {
+      Notification.requestPermission();
+    }
+
+    // Run on load + every 5 minutes
+    checkReminders();
+    setInterval(checkReminders, 300000);
+
+    // --- EVENTS ---
+    clearAllBtn.addEventListener("click", clearAllTasks);
+    filterSelect.addEventListener("change", (e) => { currentFilter = e.target.value; renderTasks(); });
+    sortSelect.addEventListener("change", (e) => { currentSort = e.target.value; renderTasks(); });
+    searchInput.addEventListener("input", (e) => { searchQuery = e.target.value.trim(); renderTasks(); });
+
+    // Init
+    renderTasks();
+    updateCounter();
+  </script>
+</body>
+</html>
